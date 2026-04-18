@@ -1,0 +1,23 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Identity Resolution (IDR)",
+    "section": "",
+    "text": "1 Introduction\nStuff",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction</span>"
+    ]
+  },
+  {
+    "objectID": "chapter_1.html",
+    "href": "chapter_1.html",
+    "title": "2  Chapter 1",
+    "section": "",
+    "text": "More stuff",
+    "crumbs": [
+      "Content",
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Chapter 1</span>"
+    ]
+  }
+]

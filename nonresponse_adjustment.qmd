@@ -1,0 +1,160 @@
+---
+title: "nonresponse_adjustment"
+format: html
+---
+
+```{r}
+N <- 100000
+rate_f <- 0.55
+rate_m <- 1 - rate_f
+n_f <- N * rate_f
+n_m <- N - n_f
+response_rate_f <- .3
+response_rate_m <- .15
+support_rate_f <- 0.6
+support_rate_m <- 0.4
+```
+
+```{r}
+support_f <- rbinom(n_f, 1, support_rate_f)
+support_m <- rbinom(n_m, 1, support_rate_m)
+obs_f <- rbinom(n_f, 1, response_rate_f)
+obs_m <- rbinom(n_m, 1, response_rate_m)
+
+population_support <- mean(c(
+  support_f, 
+  support_m
+  ))
+
+observed_support <- mean(c(
+  support_f[obs_f == 1], 
+  support_m[obs_m == 1]
+  ))
+population_support
+observed_support
+```
+```{r}
+adjusted_observed_support <- mean(c(
+  support_f * (obs_f / response_rate_f),
+  support_m * (obs_m / response_rate_m)
+))
+adjusted_observed_support
+```
+
+# With regression
+
+```{r}
+full_df <- data.frame(
+  gender = c(rep("F", n_f), rep("M", n_m)),
+  support = c(support_f, support_m),
+  observed = c(obs_f, obs_m)
+  )
+full_fit <- glm(support ~ gender, 
+                    family = 'binomial', 
+                    data = full_df)
+
+observed_df <- full_df[full_df$observed == 1, ]
+observed_fit <- glm(support ~ gender, 
+                    family = 'binomial', 
+                    data = observed_df)
+sum(predict(observed_fit, newdata = full_df, type = 'response'))
+sum(full_df$support)
+```
+
+```{r}
+propensity_fit <- glm(observed ~ gender, 
+                    family = 'binomial', 
+                    data = full_df)
+propensity_scores <- predict(propensity_fit, 
+                             newdata = observed_df, 
+                             type = 'response')
+observed_df$weights <- 1/propensity_scores
+adjusted_fit_logistic <- glm(
+  support ~ gender,
+  data = observed_df,
+  family = quasibinomial(),
+  weights = weights
+)
+sum(predict(adjusted_fit_logistic, newdata = full_df, type = 'response'))
+sum(full_df$support)
+```
+
+```{r}
+
+des <- svydesign(
+  ids = ~1,
+  data = observed_df, 
+  weights = ~weights
+)
+
+adjusted_fit <- svyglm(support ~ gender, 
+                          design = des,
+                          family = quasibinomial()
+)
+
+summary(adjusted_fit)
+```
+
+```{r}
+# Unweighted proportion
+prop.table(table(observed_df$gender, observed_df$support), 1)
+
+# Weighted proportion
+svymean(~support, des, subset = ~gender == "F")
+svymean(~support, des, subset = ~gender == "M")
+
+```
+```{r}
+# 1. Check weights
+summary(observed_df$weights)
+
+# 2. Compare unweighted vs weighted design means
+svytable(~gender + support, des)  # Weighted crosstab
+prop.table(svytable(~gender + support, des), 1)  # Weighted proportions
+
+# 3. Fit unweighted baseline for comparison
+unweighted_fit <- glm(support ~ gender, data = observed_df, family = quasibinomial())
+summary(unweighted_fit)
+summary(adjusted_fit)  # Should differ if weights matter
+```
+
+# Using betas
+
+```{r}
+N <- 100000
+support_formula <- c(-1.5, 2, -1)
+response_formula <- c(-.5, -2, 2)
+female <- rbinom(N, 1, .55)
+young <- rbinom(N, 1, .2)
+X <- cbind(1, female, young)
+p_support <- plogis(X %*% support_formula + X[, 2] * X[, 3] * 2 + rnorm(1, sd = .25))
+p_response <- plogis(X %*% response_formula + rnorm(1, sd = .5))
+support <- rbinom(N, 1, p_support)
+response <- rbinom(N, 1, p_response)
+prevalence = mean(response)
+
+df <- data.frame(
+  support = support, 
+  response = response, 
+  female = X[, 2],
+  young = X[, 3]
+  )
+
+fit <- glm(support ~ female + young, data = df, family = quasibinomial())
+summary(fit)
+
+observed_df <- df |> 
+  filter(response == 1)
+
+observed_fit <- glm(support ~ female + young, data = observed_df, family = quasibinomial())
+summary(observed_fit)
+
+propensity_fit <- glm(response ~ female + young, data = df, family = quasibinomial())
+propensity_scores <- predict(propensity_fit, 
+                             newdata = observed_df, 
+                             type = 'response')
+observed_df$weights <- prevalence/propensity_scores
+adjusted_fit <- glm(support ~ female + young, data = observed_df, family = quasibinomial(), weights = weights)
+summary(adjusted_fit)
+```
+
